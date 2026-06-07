@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agentic Chatroom</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --border: #262b38;
+    --text: #e6e9f0;
+    --muted: #8b93a7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { margin: 0 0 4px; font-size: 18px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .controls input[type="text"] {
+    flex: 1;
+    min-width: 220px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .controls input[type="number"] {
+    width: 64px;
+    padding: 9px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
+  .controls select {
+    padding: 9px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .controls button {
+    padding: 9px 18px;
+    border-radius: 8px;
+    border: none;
+    background: #4f9eea;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .controls button.stop { background: #e05260; }
+  .controls button:disabled { opacity: .5; cursor: not-allowed; }
+  .controls label { color: var(--muted); font-size: 13px; }
+
+  /* main = chat (left) + board (right) */
+  #main { flex: 1; display: flex; min-height: 0; }
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  #board {
+    width: 300px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    overflow-y: auto;
+    padding: 16px;
+  }
+  #board h2 { margin: 0 0 4px; font-size: 14px; }
+  #board .hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  #board .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  .pin {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent, #4f9eea);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+    animation: pop .15s ease-out;
+  }
+  .pin .who { font-weight: 700; font-size: 11px; color: var(--accent); display: block; margin-bottom: 2px; }
+
+  .moderator {
+    align-self: center;
+    color: var(--muted);
+    font-size: 12px;
+    font-style: italic;
+    max-width: 80%;
+    text-align: center;
+  }
+  .toolnote {
+    align-self: center;
+    color: var(--accent, #4f9eea);
+    font-size: 12px;
+    max-width: 80%;
+    text-align: center;
+  }
+  .msg {
+    max-width: 78%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent, #4f9eea);
+    animation: pop .15s ease-out;
+  }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+  .msg .who { font-weight: 700; font-size: 13px; color: var(--accent); }
+  .msg .role { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .msg .body { margin-top: 4px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
+  .cursor::after { content: "▍"; color: var(--muted); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* the human's own messages */
+  .msg.human {
+    align-self: flex-end;
+    border-left: none;
+    border-right: 3px solid #5bd6a0;
+    background: #14211c;
+  }
+  .msg.human .who { color: #5bd6a0; }
+  .msg.pending { opacity: .55; }
+  .msg.pending .role::after { content: " · queued…"; }
+
+  .saybar {
+    display: flex;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .saybar input {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .saybar button {
+    padding: 9px 18px;
+    border-radius: 8px;
+    border: none;
+    background: #5bd6a0;
+    color: #06281c;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .saybar button:disabled, .saybar input:disabled { opacity: .5; cursor: not-allowed; }
+
+  .roster { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🤖 Agentic Chatroom</h1>
+    <p>AI agents discuss a topic, pick who speaks next, and pin key insights to a shared board. Powered by Claude.</p>
+    <div class="roster" id="roster"></div>
+  </header>
+
+  <div class="controls">
+    <input id="topic" type="text" placeholder="Topic, e.g. Should AIs have a right to refuse tasks?" />
+    <label>mode
+      <select id="mode">
+        <option value="moderator">moderator picks</option>
+        <option value="round-robin">round-robin</option>
+      </select>
+    </label>
+    <label>turns <input id="turns" type="number" value="12" min="1" max="50" /></label>
+    <button id="start">Start</button>
+    <button id="stop" class="stop" disabled>Stop</button>
+    <span id="budget" style="color: var(--muted); font-size: 12px; margin-left: auto;"></span>
+  </div>
+
+  <div id="main">
+    <div id="chat"></div>
+    <aside id="board">
+      <h2>📌 Insight Board</h2>
+      <p class="hint">Agents pin key takeaways here using a tool.</p>
+      <div id="pins"><div class="empty">Nothing pinned yet.</div></div>
+    </aside>
+  </div>
+
+  <div class="saybar">
+    <input id="say" type="text" autocomplete="off"
+           placeholder="Jump in as Host — agents pick up your message on the next turn…" disabled />
+    <button id="sendBtn" disabled>Send</button>
+  </div>
+
+<script>
+const chat = document.getElementById("chat");
+const pins = document.getElementById("pins");
+const startBtn = document.getElementById("start");
+const stopBtn = document.getElementById("stop");
+const topicInput = document.getElementById("topic");
+const turnsInput = document.getElementById("turns");
+const modeSelect = document.getElementById("mode");
+const sayInput = document.getElementById("say");
+const sendBtn = document.getElementById("sendBtn");
+const budgetEl = document.getElementById("budget");
+let source = null;
+let currentBody = null;       // the <div.body> currently being streamed into
+let colorByName = {};         // name -> colour, for board pins
+let session = null;           // unique id linking this stream to /say
+let pendingHumans = [];       // bubbles awaiting confirmation from the server
+
+// Show the cast on load.
+fetch("/agents").then(r => r.json()).then(agents => {
+  const roster = document.getElementById("roster");
+  for (const a of agents) {
+    colorByName[a.name] = a.color;
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.style.color = a.color;
+    chip.style.borderColor = a.color;
+    chip.textContent = `${a.name} · ${a.role}`;
+    roster.appendChild(chip);
+  }
+});
+
+function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+
+// Show today's spend vs. the daily cap. Refreshed on load and after each run.
+function refreshBudget() {
+  fetch("/budget").then(r => r.json()).then(b => {
+    budgetEl.textContent = `budget: $${b.spent.toFixed(2)} / $${b.cap.toFixed(2)} today`;
+    budgetEl.style.color = b.remaining <= 0 ? "#e05260" : "var(--muted)";
+  }).catch(() => {});
+}
+refreshBudget();
+
+function addModerator(speaker, reason) {
+  const el = document.createElement("div");
+  el.className = "moderator";
+  const tag = modeSelect.value === "round-robin" ? "🔁" : "🎬";
+  el.textContent = `${tag} ${speaker}: ${reason}`;
+  chat.appendChild(el);
+  scrollDown();
+}
+
+function startMessage(speaker, role, color) {
+  const msg = document.createElement("div");
+  msg.className = "msg";
+  msg.style.setProperty("--accent", color);
+  msg.innerHTML = `<div><span class="who">${speaker}</span><span class="role">${role}</span></div>`;
+  const body = document.createElement("div");
+  body.className = "body cursor";
+  msg.appendChild(body);
+  chat.appendChild(msg);
+  currentBody = body;
+  scrollDown();
+}
+
+function appendDelta(text) {
+  if (currentBody) { currentBody.textContent += text; scrollDown(); }
+}
+
+function addToolNote(speaker, text) {
+  // Inline marker in the chat flow...
+  const note = document.createElement("div");
+  note.className = "toolnote";
+  note.style.setProperty("--accent", colorByName[speaker] || "#4f9eea");
+  note.textContent = `📌 ${speaker} pinned an insight`;
+  chat.appendChild(note);
+  scrollDown();
+  // ...and the actual insight on the board.
+  const empty = pins.querySelector(".empty");
+  if (empty) empty.remove();
+  const pin = document.createElement("div");
+  pin.className = "pin";
+  pin.style.setProperty("--accent", colorByName[speaker] || "#4f9eea");
+  pin.innerHTML = `<span class="who">${speaker}</span>`;
+  pin.appendChild(document.createTextNode(text));
+  pins.appendChild(pin);
+}
+
+function endMessage() {
+  if (currentBody) currentBody.classList.remove("cursor");
+  currentBody = null;
+}
+
+// Human messages render immediately (optimistic) as "queued", then get
+// confirmed when the server echoes them back via a "human" event — i.e. when
+// the running loop has actually folded them into the conversation.
+function addPendingHuman(text) {
+  const msg = document.createElement("div");
+  msg.className = "msg human pending";
+  msg.innerHTML = `<div><span class="who">You</span><span class="role">Host</span></div>`;
+  const body = document.createElement("div");
+  body.className = "body";
+  body.textContent = text;
+  msg.appendChild(body);
+  chat.appendChild(msg);
+  pendingHumans.push(msg);
+  scrollDown();
+}
+
+function confirmHuman() {
+  const msg = pendingHumans.shift();      // FIFO: oldest queued message
+  if (msg) msg.classList.remove("pending");
+}
+
+function finish() {
+  endMessage();
+  if (source) { source.close(); source = null; }
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  sayInput.disabled = true;
+  sendBtn.disabled = true;
+  refreshBudget();  // update the spend indicator after each run
+}
+
+function sendHostMessage() {
+  const text = sayInput.value.trim();
+  if (!text || !session) return;
+  addPendingHuman(text);
+  sayInput.value = "";
+  fetch("/say", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session, text }),
+  }).catch(() => {});  // if it fails, the bubble simply stays "queued"
+}
+
+startBtn.onclick = () => {
+  const topic = topicInput.value.trim();
+  if (!topic) { topicInput.focus(); return; }
+  chat.innerHTML = "";
+  pins.innerHTML = '<div class="empty">Nothing pinned yet.</div>';
+  pendingHumans = [];
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  sayInput.disabled = false;
+  sendBtn.disabled = false;
+
+  session = crypto.randomUUID();
+  const turns = parseInt(turnsInput.value, 10) || 12;
+  const mode = modeSelect.value;
+  source = new EventSource(
+    `/stream?topic=${encodeURIComponent(topic)}&turns=${turns}&mode=${mode}&session=${session}`
+  );
+
+  source.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    switch (ev.type) {
+      case "moderator": addModerator(ev.speaker, ev.reason); break;
+      case "start":     startMessage(ev.speaker, ev.role, ev.color); break;
+      case "delta":     appendDelta(ev.text); break;
+      case "tool":      addToolNote(ev.speaker, ev.text); break;
+      case "human":     confirmHuman(); break;  // loop ingested our message
+      case "end":       endMessage(); break;
+      case "done":      finish(); break;
+      case "error":
+        addModerator("error", ev.message);
+        finish();
+        break;
+    }
+  };
+  source.onerror = () => finish();  // network closed or server stopped
+};
+
+stopBtn.onclick = finish;
+sendBtn.onclick = sendHostMessage;
+topicInput.addEventListener("keydown", (e) => { if (e.key === "Enter") startBtn.click(); });
+sayInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendHostMessage(); });
+</script>
+</body>
+</html>
