@@ -220,7 +220,13 @@
     <button id="sendBtn" disabled>Send</button>
   </div>
 
+<!-- Backend location. Edit static/config.js to point at your deployed server
+     (e.g. a Render/Cloud Run URL) when this page is hosted on Vercel. -->
+<script src="config.js"></script>
 <script>
+// Where the API lives. Priority: ?api=... query override, then config.js, then
+// same-origin (so local `uvicorn` dev with everything on :8000 still works).
+const API_BASE = new URLSearchParams(location.search).get("api") || window.API_BASE || "";
 const chat = document.getElementById("chat");
 const pins = document.getElementById("pins");
 const startBtn = document.getElementById("start");
@@ -238,7 +244,7 @@ let session = null;           // unique id linking this stream to /say
 let pendingHumans = [];       // bubbles awaiting confirmation from the server
 
 // Show the cast on load.
-fetch("/agents").then(r => r.json()).then(agents => {
+fetch(`${API_BASE}/agents`).then(r => r.json()).then(agents => {
   const roster = document.getElementById("roster");
   for (const a of agents) {
     colorByName[a.name] = a.color;
@@ -255,7 +261,7 @@ function scrollDown() { chat.scrollTop = chat.scrollHeight; }
 
 // Show today's spend vs. the daily cap. Refreshed on load and after each run.
 function refreshBudget() {
-  fetch("/budget").then(r => r.json()).then(b => {
+  fetch(`${API_BASE}/budget`).then(r => r.json()).then(b => {
     budgetEl.textContent = `budget: $${b.spent.toFixed(2)} / $${b.cap.toFixed(2)} today`;
     budgetEl.style.color = b.remaining <= 0 ? "#e05260" : "var(--muted)";
   }).catch(() => {});
@@ -348,7 +354,7 @@ function sendHostMessage() {
   if (!text || !session) return;
   addPendingHuman(text);
   sayInput.value = "";
-  fetch("/say", {
+  fetch(`${API_BASE}/say`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session, text }),
@@ -370,7 +376,7 @@ startBtn.onclick = () => {
   const turns = parseInt(turnsInput.value, 10) || 12;
   const mode = modeSelect.value;
   source = new EventSource(
-    `/stream?topic=${encodeURIComponent(topic)}&turns=${turns}&mode=${mode}&session=${session}`
+    `${API_BASE}/stream?topic=${encodeURIComponent(topic)}&turns=${turns}&mode=${mode}&session=${session}`
   );
 
   source.onmessage = (e) => {

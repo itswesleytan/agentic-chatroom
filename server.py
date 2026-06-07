@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 
 from dotenv import load_dotenv
 
 load_dotenv()  # load ANTHROPIC_API_KEY from a .env file if present
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -26,6 +28,19 @@ from agents import AGENTS
 from chatroom import run_chatroom
 
 app = FastAPI(title="Agentic Chatroom")
+
+# CORS: when the frontend is hosted on Vercel it lives on a different origin
+# than this backend, so the browser needs explicit permission to call it.
+# Set ALLOWED_ORIGINS to a comma-separated list of your frontend URLs
+# (e.g. "https://agentic-chatroom.vercel.app"); "*" allows any origin.
+# EventSource/fetch here don't send cookies, so "*" is safe for this app.
+_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins or ["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Per-session inboxes for human-in-the-loop messages. SSE is one-way
 # (server -> browser), so the browser POSTs to /say and we route the message
@@ -44,6 +59,13 @@ class HostMessage(BaseModel):
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse("static/index.html")
+
+
+@app.get("/config.js")
+def config_js() -> FileResponse:
+    # Served so local `uvicorn` dev finds it too. On Vercel the static host
+    # serves config.js directly alongside index.html.
+    return FileResponse("static/config.js", media_type="application/javascript")
 
 
 @app.get("/agents")
